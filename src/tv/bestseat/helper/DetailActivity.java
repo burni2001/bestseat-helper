@@ -42,6 +42,7 @@ public final class DetailActivity extends Activity {
     private static final String GROUP_TOP = "group-top";
     private static final float DISABLED_ALPHA = 0.35f;
     private Hint hint;
+    private FrameLayout hintBarHolder;
     /** Row that grants the helper's missing permission; hidden while nothing is missing. */
     private LinearLayout fixRow;
     private TextView fixTitle;
@@ -65,7 +66,18 @@ public final class DetailActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setClipChildren(false);
         column.setClipToPadding(false);
-        root.addView(Ui.scrollPage(this, column, 640), new FrameLayout.LayoutParams(
+        // Scrolling list on top, hint pinned below it: long lists (e.g. System apps) would
+        // otherwise push the hint of the focused row off screen.
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(Ui.scrollPage(this, column, 640), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout hintBar = new FrameLayout(this);
+        hintBar.setPadding(0, 0, 0, dp(20));
+        hintBarHolder = hintBar;
+        page.addView(hintBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         int step = getIntent().getIntExtra(Setup.EXTRA_STEP, -1);
@@ -231,7 +243,10 @@ public final class DetailActivity extends Activity {
             }
         }
 
-        column.addView(hint.view);
+        hint.view.setMinLines(2);
+        hint.view.setMaxLines(2);
+        hintBarHolder.addView(hint.view, new FrameLayout.LayoutParams(
+                dp(640), ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER_HORIZONTAL));
         String note = helper.detailNote();
         if (note != null) {
             TextView noteView = Ui.text(this, note, 13, Ui.TEXT_DIM, false);

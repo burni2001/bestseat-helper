@@ -28,7 +28,7 @@ fi
 "$BT/aapt2" compile --dir "$DIR/res" -o "$OUT/res.zip"
 "$BT/aapt2" link --manifest "$DIR/AndroidManifest.xml" -I "$ANDROID_JAR" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 1 --version-name 2.0.0 \
+  --version-code 2 --version-name 2.0.1 \
   -o "$OUT/unsigned.apk" "$OUT/res.zip"
 
 find "$DIR/src" -name '*.java' -exec \
