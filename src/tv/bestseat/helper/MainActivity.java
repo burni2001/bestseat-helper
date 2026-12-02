@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Main page: one row per helper with icon, name, status and (for continuous helpers) a switch.
+ * Main page: one row per helper with name.
  * The row opens the helper's detail page; the switch next to it turns the helper on and off.
  * Below: Permissions, Setup wizard, Backup and About.
  */
@@ -29,10 +29,10 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refreshLoop;
     private final List<Helper> helpers = new ArrayList<>();
-    private final List<StatusView> statuses = new ArrayList<>();
-    private final List<Switch> toggles = new ArrayList<>();
     private Hint hint;
     private View firstRow;
+    /** Glyph of the group whose rows are being built. */
+    private int glyph;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,82 +43,66 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BACKGROUND);
-        root.setClipChildren(false);
-
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        // Focused rows grow slightly beyond their space.
-        column.setClipChildren(false);
-        column.setClipToPadding(false);
-        root.addView(Ui.scrollPage(this, column, 640), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        column.addView(Ui.text(this, "Best Seat Helper", 30, Ui.TEXT, true));
-        TextView subtitle = Ui.text(this, "Small helpers for your TV", 16, Ui.TEXT_DIM, false);
-        subtitle.setPadding(0, dp(2), 0, dp(24));
-        column.addView(subtitle);
+        Ui.apply(this);
+        Ui.Shell shell = Ui.shell(this, "Best Seat Helper", IconDrawable.REMOTE);
+        LinearLayout column = shell.list;
+        FrameLayout root = shell.root;
 
         hint = new Hint(this);
-        for (Helper h : HelperRegistry.ALL) {
-            // Taken over by the launcher: hide it (settings are kept).
-            if (Hub.homeProvides(h)) continue;
-            column.addView(helperRow(h), rowParams());
+        hint.icon = shell.icon;
+        // One heading per group, its rows below; the big icon follows the focused group.
+        for (String name : Categories.NAMES) {
+            boolean general = Categories.GENERAL.equals(name);
+            List<Helper> group = Categories.helpers(name);
+            if (!general && group.isEmpty()) continue;
+            column.addView(Ui.section(this, name, column.getChildCount() == 0));
+            glyph = Categories.glyph(name);
+            if (general) {
+                generalRows(column);
+            } else {
+                for (Helper h : group) {
+                    column.addView(helperRow(h), rowParams());
+                }
+            }
         }
-
-        LinearLayout.LayoutParams gap = rowParams();
-        gap.topMargin = dp(14);
-        LinearLayout perms = Ui.row(this);
-        perms.addView(Ui.text(this, "Permissions", 18, Ui.TEXT, true), Ui.fill());
-        perms.setOnClickListener(v -> Dialogs.permissions(this));
-        hint.attach(perms, () -> "Check which permissions are granted and how to grant the missing ones.");
-        column.addView(perms, gap);
-
-        LinearLayout setup = Ui.row(this);
-        setup.addView(Ui.text(this, "Setup wizard", 18, Ui.TEXT, true), Ui.fill());
-        setup.setOnClickListener(v -> Setup.go(this, 0));
-        hint.attach(setup, () -> "Run the setup for this TV again.");
-        column.addView(setup, rowParams());
-
-        LinearLayout backup = Ui.row(this);
-        backup.addView(Ui.text(this, "Backup", 18, Ui.TEXT, true), Ui.fill());
-        backup.setOnClickListener(v -> Backup.show(this));
-        hint.attach(backup, () -> "Save your settings to the TV or restore them.");
-        column.addView(backup, rowParams());
-
-        LinearLayout about = Ui.row(this);
-        about.addView(Ui.text(this, "About", 18, Ui.TEXT, true), Ui.fill());
-        about.setOnClickListener(v -> Dialogs.about(this));
-        hint.attach(about, () -> "Show version, creator and credits.");
-        column.addView(about, rowParams());
-
-        column.addView(hint.view);
+        shell.hintHolder.addView(hint.view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
-        firstRow.requestFocus();
+        if (firstRow != null) firstRow.requestFocus();
+    }
+
+    private View plainRow(LinearLayout column, int glyph, String title, String hintText, Runnable click) {
+        LinearLayout row = Ui.row(this);
+        row.addView(Ui.text(this, title, 17, Ui.TEXT, true), Ui.fill());
+        row.setOnClickListener(v -> click.run());
+        hint.attach(row, () -> hintText, this.glyph);
+        column.addView(row, rowParams());
+        if (firstRow == null) firstRow = row;
+        return row;
+    }
+
+    private void generalRows(LinearLayout column) {
+        plainRow(column, IconDrawable.SHIELD, "Permissions",
+                "Check which permissions are granted and how to grant the missing ones.",
+                () -> Dialogs.permissions(this));
+        plainRow(column, IconDrawable.REFRESH, "Setup wizard", "Run the setup for this TV again.",
+                () -> Setup.go(this, 0));
+        plainRow(column, IconDrawable.BACKUP, "Backup", "Save your settings to the TV or restore them.",
+                () -> Backup.show(this));
+        plainRow(column, IconDrawable.INFO, "About", "Show version, creator and credits.",
+                () -> Dialogs.about(this));
     }
 
     private View helperRow(Helper h) {
         LinearLayout row = Ui.row(this);
-        row.setMinimumHeight(dp(72));
 
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(h.icon());
-        icon.setImageTintList(ColorStateList.valueOf(Ui.TEXT));
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(28), dp(28));
-        iconParams.rightMargin = dp(18);
-        row.addView(icon, iconParams);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, h.title(), 18, Ui.TEXT, true));
-        StatusView status = new StatusView(this, 14);
-        status.view.setPadding(0, dp(3), 0, 0);
-        texts.addView(status.view);
-        row.addView(texts, Ui.fill());
+        row.addView(Ui.text(this, h.title(), 17, Ui.TEXT, true), Ui.fill());
+        if (!h.isAction()) {
+            row.addView(Ui.chevron(this));
+            Ui.setOpens(row, true);
+        }
 
         helpers.add(h);
-        statuses.add(status);
 
         // The row opens the helper's settings; the switch next to it turns the helper on and off.
         row.setOnClickListener(v -> {
@@ -130,38 +114,17 @@ public final class MainActivity extends Activity {
             }
         });
         hint.attach(row, () -> h.isAction() ? h.description() + " " + h.actionHint()
-                : "Open the settings for " + h.title() + ".");
+                : "Open the settings for " + h.title() + ".", glyph);
         if (firstRow == null) {
             firstRow = row;
         }
 
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setClipChildren(false);
-        line.addView(row, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Switch toggle = null;
-        if (!h.isAction()) {
-            LinearLayout box = Ui.row(this);
-            box.setGravity(Gravity.CENTER);
-            box.setPadding(0, 0, 0, 0);
-            toggle = Ui.toggle(this);
-            box.addView(toggle);
-            box.setOnClickListener(v -> {
-                Prefs.setEnabled(this, h, !Prefs.enabled(this, h));
-                Hub.sync(this);
-                show();
-            });
-            hint.attach(box, h::description);
-            LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(dp(96), dp(72));
-            boxParams.leftMargin = dp(10);
-            boxParams.gravity = Gravity.CENTER_VERTICAL;
-            line.addView(box, boxParams);
-        } else {
-            // Placeholder so all rows have the same width.
-            line.addView(new View(this), new LinearLayout.LayoutParams(dp(106), dp(1)));
-        }
-        toggles.add(toggle);
-        return line;
+        return row;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return Ui.rightOpens(this, event) || super.dispatchKeyEvent(event);
     }
 
     private void openDetail(Helper h) {
@@ -188,21 +151,13 @@ public final class MainActivity extends Activity {
     }
 
     private void show() {
-        for (int i = 0; i < helpers.size(); i++) {
-            Helper h = helpers.get(i);
-            statuses.get(i).set(Hub.status(h));
-            Switch toggle = toggles.get(i);
-            if (toggle != null) {
-                toggle.setChecked(Prefs.enabled(this, h));
-            }
-        }
         hint.refresh();
     }
 
     private LinearLayout.LayoutParams rowParams() {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(10);
+        params.bottomMargin = dp(7);
         return params;
     }
 

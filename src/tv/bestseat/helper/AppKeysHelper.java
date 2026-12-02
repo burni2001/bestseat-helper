@@ -83,17 +83,25 @@ final class AppKeysHelper extends Helper {
         for (Setting s : KEYS) {
             list.add(s);
         }
+        for (int i = 0; i < Keys.PREFS.length; i++) {
+            list.add(new Setting(Keys.PREFS[i] + "_tqa", "Set in TVQuickActions", false,
+                    "The " + Keys.NAMES[i] + " key is set up in tvQuickActions, so it needs no target here.",
+                    "Set the " + Keys.NAMES[i] + " key target here instead of in tvQuickActions.")
+                    .under(Keys.PREFS[i]));
+        }
         return list;
     }
 
     @Override
     List<Choice> choices() {
         List<Choice> list = new ArrayList<>();
-        int key = Keys.NETFLIX;
-        if (Device.PHILIPS) list.add(new Choice(Keys.NAMES[key] + " key target",
-                () -> ActionPicker.describe(Hub.app, key),
-                () -> "Choose what opens when you press the " + Keys.NAMES[key] + " key, after " + Keys.NAMES[key] + " is sent away.",
-                (activity, done) -> ActionPicker.show(activity, key, done)).after(Keys.PREFS[key]));
+        for (int i = 0; Device.PHILIPS && i < Keys.NAMES.length; i++) {
+            int key = i;
+            list.add(new Choice(Keys.NAMES[key] + " key target",
+                    () -> ActionPicker.describe(Hub.app, key),
+                    () -> "Choose what opens when you press the " + Keys.NAMES[key] + " key, after " + Keys.NAMES[key] + " is sent away.",
+                    (activity, done) -> ActionPicker.show(activity, key, done)).after(Keys.PREFS[key]));
+        }
         // The GLOBAL_FUNCTION keys, one row per key; the press types (short, double, long)
         // are in a submenu.
         for (int i = 0; i < FunctionKeys.count(); i++) {
@@ -140,7 +148,6 @@ final class AppKeysHelper extends Helper {
 
     @Override
     void start() {
-        Keys.forgetLearned();
     }
 
     @Override

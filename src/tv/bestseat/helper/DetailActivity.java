@@ -22,6 +22,8 @@ import java.util.List;
 public final class DetailActivity extends Activity {
 
     static final String EXTRA_ID = "helper";
+    /** Key of a setting whose own page (switch and attached rows) is shown. */
+    static final String EXTRA_SUB = "sub";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::refreshLoop;
@@ -32,14 +34,16 @@ public final class DetailActivity extends Activity {
     private Switch mainToggle;
     private final List<Setting> settings = new ArrayList<>();
     private final List<Switch> toggles = new ArrayList<>();
+    /** Value text of a setting that opens its own page instead of showing a switch, else null. */
+    private final List<TextView> linkValues = new ArrayList<>();
+    private String sub;
+    private final List<TextView> choiceArrows = new ArrayList<>();
     private final List<Choice> choices = new ArrayList<>();
     private final List<TextView> choiceValues = new ArrayList<>();
     private final List<Switch> choiceToggles = new ArrayList<>();
     private final List<View> choiceRowViews = new ArrayList<>();
     /** Index of the switch the choice row hangs below, else -1. */
     private final List<Integer> choiceAnchorIndex = new ArrayList<>();
-    private static final int INNER_DP = 4;
-    private static final String GROUP_TOP = "group-top";
     private static final float DISABLED_ALPHA = 0.35f;
     private Hint hint;
     private FrameLayout hintBarHolder;
@@ -58,45 +62,29 @@ public final class DetailActivity extends Activity {
             return;
         }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BACKGROUND);
-        root.setClipChildren(false);
-
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setClipChildren(false);
-        column.setClipToPadding(false);
-        // Scrolling list on top, hint pinned below it: long lists (e.g. System apps) would
-        // otherwise push the hint of the focused row off screen.
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.addView(Ui.scrollPage(this, column, 640), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        FrameLayout hintBar = new FrameLayout(this);
-        hintBar.setPadding(0, 0, 0, dp(20));
-        hintBarHolder = hintBar;
-        page.addView(hintBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(page, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
+        Ui.apply(this);
+        sub = getIntent().getStringExtra(EXTRA_SUB);
         int step = getIntent().getIntExtra(Setup.EXTRA_STEP, -1);
-        if (step >= 0) {
-            column.addView(Ui.caption(this, Setup.progress(step)));
+        Ui.Shell shell = Ui.shell(this, helper.title(), Categories.glyph(helper));
+        if (sub != null) {
+            for (Setting s : helper.settings()) {
+                if (s.key.equals(sub)) shell.title.setText(s.title);
+            }
         }
-        column.addView(Ui.text(this, helper.title(), 30, Ui.TEXT, true));
-        TextView subtitle = Ui.text(this, helper.description(), 16, Ui.TEXT_DIM, false);
-        subtitle.setMaxLines(2);
-        subtitle.setPadding(0, dp(2), 0, dp(24));
-        column.addView(subtitle);
+        LinearLayout column = shell.list;
+        FrameLayout root = shell.root;
+        hintBarHolder = shell.hintHolder;
+        if (step >= 0) {
+            shell.title.setText(Setup.progress(step) + " · " + helper.title());
+        }
 
         hint = new Hint(this);
         View firstRow = null;
 
         // Main switch at the top: without it the state read as if the helper turned itself on.
-        if (!helper.isAction()) {
+        if (!helper.isAction() && sub == null) {
             LinearLayout mainRow = Ui.row(this);
-            mainRow.addView(Ui.text(this, helper.title(), 18, Ui.TEXT, true), Ui.fill());
+            mainRow.addView(Ui.text(this, helper.title(), 17, Ui.TEXT, true), Ui.fill());
             mainToggle = Ui.toggle(this);
             mainRow.addView(mainToggle);
             mainRow.setOnClickListener(v -> {
@@ -112,12 +100,17 @@ public final class DetailActivity extends Activity {
         }
 
         // State as a flat info block, with a thin line below.
+        details = Ui.text(this, "", 14, Ui.TEXT_DIM, false);
+        status = new StatusView(this, 17);
+        fixRow = Ui.row(this);
+        fixTitle = Ui.text(this, "", 17, Ui.TEXT, true);
+        fixValue = Ui.dimText(this, "", 16);
+        boolean page = sub == null;
+        if (page && helper.showsStatus()) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        status = new StatusView(this, 17);
         status.view.setPadding(dp(20), 0, dp(20), 0);
         panel.addView(status.view);
-        details = Ui.text(this, "", 14, Ui.TEXT_DIM, false);
         details.setMaxLines(2);
         details.setPadding(dp(38), dp(4), dp(20), 0);
         panel.addView(details);
@@ -130,11 +123,9 @@ public final class DetailActivity extends Activity {
         LinearLayout.LayoutParams panelParams = rowParams();
         panelParams.bottomMargin = dp(18);
         column.addView(panel, panelParams);
+        }
 
-        fixRow = Ui.row(this);
-        fixTitle = Ui.text(this, "", 18, Ui.TEXT, true);
         fixRow.addView(fixTitle, Ui.fill());
-        fixValue = Ui.text(this, "", 16, Ui.TEXT_DIM, false);
         fixRow.addView(fixValue);
         fixRow.setOnClickListener(v -> {
             String id = PermissionFix.missing(this, helper);
@@ -148,7 +139,7 @@ public final class DetailActivity extends Activity {
         });
         LinearLayout.LayoutParams fixParams = rowParams();
         fixParams.bottomMargin = dp(18);
-        column.addView(fixRow, fixParams);
+        if (page) column.addView(fixRow, fixParams);
 
         // Build all rows first, then place them: choice rows with afterSetting go directly below
         // their switch (e.g. "Netflix key target" below "Netflix key").
@@ -156,8 +147,25 @@ public final class DetailActivity extends Activity {
         List<String> settingKeys = new ArrayList<>();
         List<View> choiceRows = new ArrayList<>();
         List<String> choiceAnchors = new ArrayList<>();
-        List<Setting> allSettings = helper.settings();
-        List<Choice> allChoices = helper.choices();
+        // A setting with attached rows (e.g. "Netflix key" with its target) opens its own page.
+        List<String> fullKeys = new ArrayList<>();
+        for (Setting s : helper.settings()) {
+            fullKeys.add(s.key);
+        }
+        List<String> anchoredKeys = new ArrayList<>();
+        for (Choice c : helper.choices()) {
+            if (fullKeys.contains(c.afterSetting)) anchoredKeys.add(c.afterSetting);
+        }
+        List<Setting> allSettings = new ArrayList<>();
+        for (Setting s : helper.settings()) {
+            // Switches that belong to a setting's page show only there.
+            if (sub == null ? s.parent == null : s.key.equals(sub) || sub.equals(s.parent)) allSettings.add(s);
+        }
+        List<Choice> allChoices = new ArrayList<>();
+        for (Choice c : helper.choices()) {
+            boolean anchored = anchoredKeys.contains(c.afterSetting);
+            if (sub == null ? !anchored : anchored && c.afterSetting.equals(sub)) allChoices.add(c);
+        }
         List<String> keys = new ArrayList<>();
         for (Setting s : allSettings) {
             keys.add(s.key);
@@ -168,25 +176,34 @@ public final class DetailActivity extends Activity {
         // A switch with attached rows forms a block: 2 dp gap, nearly square inner corners,
         // attached rows greyed out while the switch is off.
         for (Setting s : allSettings) {
-            boolean grouped = choiceAnchors.contains(s.key);
-            LinearLayout row = grouped ? Ui.row(this, Ui.RADIUS_DP, INNER_DP) : Ui.row(this);
-            if (grouped) {
-                row.setTag(GROUP_TOP);
-            }
-            row.addView(Ui.text(this, s.title, 18, Ui.TEXT, true), Ui.fill());
-            Switch toggle = Ui.toggle(this);
-            row.addView(toggle);
-            row.setOnClickListener(v -> {
+            LinearLayout row = Ui.row(this);
+            row.addView(Ui.text(this, s.title, 17, Ui.TEXT, true), Ui.fill());
+            Switch toggle = null;
+            TextView linkValue = null;
+            if (sub == null && anchoredKeys.contains(s.key)) {
+                // Opens the setting's own page: value and arrow instead of a switch.
+                linkValue = Ui.dimText(this, "", 17);
+                row.addView(linkValue);
+                row.addView(Ui.chevron(this));
+                Ui.setOpens(row, true);
+                row.setOnClickListener(v -> startActivity(new android.content.Intent(this, DetailActivity.class)
+                        .putExtra(EXTRA_ID, helper.id()).putExtra(EXTRA_SUB, s.key)));
+            } else {
+                toggle = Ui.toggle(this);
+                row.addView(toggle);
+                row.setOnClickListener(v -> {
                 boolean value = !Prefs.setting(this, helper, s);
                 Prefs.setSetting(this, helper, s.key, value);
                 helper.onSettingChanged(s.key, value);
                 // Accessibility events can change with the setting.
                 Hub.updateAccessibility();
                 show();
-            });
+                });
+            }
             hint.attach(row, () -> Prefs.setting(this, helper, s) ? s.hintOn : s.hintOff);
             settings.add(s);
             toggles.add(toggle);
+            linkValues.add(linkValue);
             settingRows.add(row);
             settingKeys.add(s.key);
         }
@@ -194,17 +211,17 @@ public final class DetailActivity extends Activity {
         for (int ci = 0; ci < allChoices.size(); ci++) {
             Choice c = allChoices.get(ci);
             String anchor = choiceAnchors.get(ci);
-            boolean last = anchor != null && choiceAnchors.subList(ci + 1, choiceAnchors.size()).indexOf(anchor) < 0;
-            LinearLayout row = anchor == null ? Ui.row(this)
-                    : Ui.row(this, INNER_DP, last ? Ui.RADIUS_DP : INNER_DP);
-            if (anchor != null && !last) {
-                row.setTag(GROUP_TOP);
-            }
+            LinearLayout row = Ui.row(this);
             choiceAnchorIndex.add(anchor == null ? -1 : keys.indexOf(anchor));
-            row.addView(Ui.text(this, c.title, 18, Ui.TEXT, true), Ui.fill());
-            TextView value = Ui.text(this, "", 16, Ui.TEXT_DIM, false);
+            row.addView(Ui.text(this, c.title, 17, Ui.TEXT, true), Ui.fill());
+            TextView value = Ui.dimText(this, "", 16);
             value.setPadding(dp(16), 0, 0, 0);
+            // Long values (e.g. a key mapping) must not squeeze the title out of the row.
+            value.setMaxWidth(dp(190));
             row.addView(value);
+            TextView arrow = Ui.chevron(this);
+            row.addView(arrow);
+            choiceArrows.add(arrow);
             // With only "On"/"Off", the row shows a switch instead of the text.
             Switch choiceToggle = Ui.toggle(this);
             choiceToggle.setVisibility(View.GONE);
@@ -221,8 +238,11 @@ public final class DetailActivity extends Activity {
         List<View> ordered = new ArrayList<>();
         for (int i = 0; i < settingRows.size(); i++) {
             ordered.add(settingRows.get(i));
+            // Attached rows go below the last switch of their setting's page.
+            boolean more = i + 1 < allSettings.size() && allSettings.get(i + 1).parent != null;
+            if (more) continue;
             for (int j = 0; j < choiceRows.size(); j++) {
-                if (settingKeys.get(i).equals(choiceAnchors.get(j))) {
+                if (sub != null ? sub.equals(choiceAnchors.get(j)) : settingKeys.get(i).equals(choiceAnchors.get(j))) {
                     ordered.add(choiceRows.get(j));
                 }
             }
@@ -233,20 +253,14 @@ public final class DetailActivity extends Activity {
             }
         }
         for (View row : ordered) {
-            LinearLayout.LayoutParams params = rowParams();
-            if (GROUP_TOP.equals(row.getTag())) {
-                params.bottomMargin = dp(2);
-            }
-            column.addView(row, params);
+            column.addView(row, rowParams());
             if (firstRow == null) {
                 firstRow = row;
             }
         }
 
-        hint.view.setMinLines(2);
-        hint.view.setMaxLines(2);
         hintBarHolder.addView(hint.view, new FrameLayout.LayoutParams(
-                dp(640), ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER_HORIZONTAL));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         String note = helper.detailNote();
         if (note != null) {
             TextView noteView = Ui.text(this, note, 13, Ui.TEXT_DIM, false);
@@ -282,7 +296,7 @@ public final class DetailActivity extends Activity {
 
     private void show() {
         Status s = Hub.status(helper);
-        status.set(s);
+        if (status.view.getParent() != null) status.set(s);
         if (mainToggle != null) {
             mainToggle.setChecked(Prefs.enabled(this, helper));
         }
@@ -296,7 +310,9 @@ public final class DetailActivity extends Activity {
         }
         details.setVisibility(s.detail == null || s.detail.isEmpty() ? View.GONE : View.VISIBLE);
         for (int i = 0; i < settings.size(); i++) {
-            toggles.get(i).setChecked(Prefs.setting(this, helper, settings.get(i)));
+            boolean on = Prefs.setting(this, helper, settings.get(i));
+            if (toggles.get(i) != null) toggles.get(i).setChecked(on);
+            if (linkValues.get(i) != null) linkValues.get(i).setText(on ? "On" : "Off");
         }
         for (int i = 0; i < choices.size(); i++) {
             String v = choices.get(i).value.get();
@@ -305,9 +321,17 @@ public final class DetailActivity extends Activity {
             choiceValues.get(i).setVisibility(onOff ? View.GONE : View.VISIBLE);
             choiceToggles.get(i).setVisibility(onOff ? View.VISIBLE : View.GONE);
             choiceToggles.get(i).setChecked("On".equals(v));
+            boolean opens = !onOff && !v.isEmpty();
+            choiceArrows.get(i).setVisibility(opens ? View.VISIBLE : View.GONE);
+            Ui.setOpens(choiceRowViews.get(i), opens);
             int anchor = choiceAnchorIndex.get(i);
             if (anchor >= 0) {
                 boolean on = Prefs.setting(this, helper, settings.get(anchor));
+                // "Set in TVQuickActions" on: the target is set there, so this row is greyed out.
+                String tqaKey = settings.get(anchor).key + "_tqa";
+                for (Setting t : helper.settings()) {
+                    if (t.key.equals(tqaKey) && Prefs.setting(this, helper, t)) on = false;
+                }
                 View row = choiceRowViews.get(i);
                 row.setAlpha(on ? 1f : DISABLED_ALPHA);
                 row.setFocusable(on);
@@ -316,10 +340,15 @@ public final class DetailActivity extends Activity {
         hint.refresh();
     }
 
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Ui.rightOpens(this, event) || super.dispatchKeyEvent(event);
+    }
+
     private LinearLayout.LayoutParams rowParams() {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(10);
+        params.bottomMargin = dp(7);
         return params;
     }
 

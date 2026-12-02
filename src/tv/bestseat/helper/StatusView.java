@@ -26,6 +26,7 @@ final class StatusView {
         dotParams.rightMargin = Ui.dp(context, 8);
         view.addView(dotView, dotParams);
         text = Ui.text(context, "", sp, Ui.TEXT_DIM, false);
+        text.setTag(Boolean.TRUE);
         view.addView(text);
     }
 

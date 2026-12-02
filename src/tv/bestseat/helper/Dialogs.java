@@ -85,10 +85,7 @@ final class Dialogs {
         panel.setPadding(Ui.dp(a, 32), Ui.dp(a, 28), Ui.dp(a, 32), Ui.dp(a, 24));
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Ui.PANEL);
-        background.setCornerRadius(Ui.dp(a, 19));
-        panel.setBackground(background);
+        panel.setBackground(Ui.panel(a, 19));
         // Clicks on the panel itself must not close the overlay.
         panel.setClickable(true);
         panel.setFocusable(View.NOT_FOCUSABLE);
@@ -111,7 +108,7 @@ final class Dialogs {
     private static void closeButton(Activity a, LinearLayout panel, Dialog dialog) {
         LinearLayout close = Ui.row(a);
         close.setGravity(Gravity.CENTER);
-        close.setMinimumHeight(Ui.dp(a, 48));
+        close.setMinimumHeight(Ui.dp(a, 33));
         close.addView(Ui.text(a, "Close", 16, Ui.TEXT, true));
         close.setOnClickListener(v -> dialog.dismiss());
         LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(

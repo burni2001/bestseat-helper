@@ -20,7 +20,15 @@ final class Hint {
 
     Hint(Context context) {
         view = Ui.text(context, "", 13, Ui.TEXT_DIM, false);
-        view.setPadding(Ui.dp(context, 20), Ui.dp(context, 6), Ui.dp(context, 20), 0);
+        view.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        view.setMaxLines(4);
+    }
+    /** Big icon on the left of the page; shows the icon of the focused row. */
+    android.widget.ImageView icon;
+    private final Map<View, Integer> icons = new HashMap<>();
+    void attach(View row, Supplier<String> text, int iconRes) {
+        icons.put(row, iconRes);
+        attach(row, text);
     }
 
     /** The text is read fresh on every focus and refresh(), so it can depend on the state. */
@@ -31,6 +39,10 @@ final class Hint {
             if (previous != null) previous.onFocusChange(v, hasFocus);
             if (hasFocus) {
                 current = v;
+                Integer res = icons.get(v);
+                if (icon != null && res != null && res != 0) {
+                    Ui.setGlyph(icon, res);
+                }
                 refresh();
             }
         });

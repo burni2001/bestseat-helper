@@ -45,36 +45,34 @@ final class Keys {
     }
 
     /**
-     * Only the Netflix key remembers a target. Netflix starts on key down and is almost always
-     * ahead of the action of another key app, which then never becomes visible (e.g. the picture
-     * menu). Prime and YouTube start on key up, when the action is already in front and is
-     * detected without remembering.
+     * Only the Netflix key learns its target by itself from what another app (tvQuickActions) opens.
+     * Netflix starts on key down and is almost always ahead of that action, which then never becomes
+     * visible (e.g. the picture menu). Prime and YouTube start on key up, when the action is already
+     * in front and is detected without learning. Their target is only what the user chose.
      */
     static boolean remembers(int key) {
         return key == NETFLIX;
     }
 
-    /** Remembered app of this key, or null. */
-    static String learned(int key) {
-        return remembers(key) ? Prefs.string(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_app") : null;
+    /** "Set in TVQuickActions" is on: the key is mapped there, so no target of its own. */
+    static boolean inTvQuickActions(int key) {
+        return Prefs.setting(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_tqa", false);
     }
 
-    /** Remembered activity of this key (e.g. the picture menu), or null = the app's start page. */
+    /** Target app of this key (learned or chosen), or null. */
+    static String learned(int key) {
+        if (key != NETFLIX && inTvQuickActions(key)) return null;
+        return Prefs.string(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_app");
+    }
+
+    /** Target activity of this key (e.g. the picture menu), or null = the app's start page. */
     static String learnedClass(int key) {
-        return remembers(key) ? Prefs.string(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_class") : null;
+        if (key != NETFLIX && inTvQuickActions(key)) return null;
+        return Prefs.string(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_class");
     }
 
     static void setLearned(int key, String pkg, String cls) {
         Prefs.setString(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_app", pkg);
         Prefs.setString(Hub.app, HelperRegistry.APP_KEYS, PREFS[key] + "_class", pkg == null ? null : cls);
-    }
-
-    /** Clears remembered values of keys that don't remember anything. */
-    static void forgetLearned() {
-        for (int i = 0; i < PREFS.length; i++) {
-            if (!remembers(i)) {
-                setLearned(i, null, null);
-            }
-        }
     }
 }

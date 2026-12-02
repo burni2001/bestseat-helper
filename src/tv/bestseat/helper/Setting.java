@@ -7,10 +7,18 @@ final class Setting {
     final boolean byDefault;
     final String hintOn;
     final String hintOff;
+    /** Key of the setting whose own page this switch belongs to, else null. */
+    String parent;
 
     /** A hint that describes the purpose, independent of the state. */
     Setting(String key, String title, boolean byDefault, String hint) {
         this(key, title, byDefault, hint, hint);
+    }
+
+    /** Shows this switch on the page of another setting, not in the list. */
+    Setting under(String parentKey) {
+        parent = parentKey;
+        return this;
     }
 
     Setting(String key, String title, boolean byDefault, String hintOn, String hintOff) {

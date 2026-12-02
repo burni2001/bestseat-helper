@@ -72,7 +72,7 @@ final class Setup {
     private static LinearLayout button(Activity a, String title) {
         LinearLayout b = Ui.row(a);
         b.setGravity(Gravity.CENTER);
-        b.setMinimumHeight(Ui.dp(a, 52));
+        b.setMinimumHeight(Ui.dp(a, 33));
         b.addView(Ui.text(a, title, 17, Ui.TEXT, true));
         return b;
     }

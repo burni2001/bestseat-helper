@@ -19,17 +19,10 @@ public class SetupActivity extends Activity {
         int step = getIntent().getIntExtra(Setup.EXTRA_STEP, 0);
         String page = Setup.STEPS[step];
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BACKGROUND);
-        root.setClipChildren(false);
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setClipChildren(false);
-        column.setClipToPadding(false);
-        root.addView(Ui.scrollPage(this, column, 640), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        column.addView(Ui.caption(this, Setup.progress(step)));
+        Ui.apply(this);
+        Ui.Shell shell = Ui.shell(this, Setup.progress(step), IconDrawable.SLIDERS);
+        LinearLayout column = shell.list;
+        FrameLayout root = shell.root;
         View first = null;
         switch (page) {
             case "welcome":
@@ -56,18 +49,19 @@ public class SetupActivity extends Activity {
     }
 
     private void title(LinearLayout column, String value) {
-        column.addView(Ui.text(this, value, 30, Ui.TEXT, true));
+        column.addView(Ui.text(this, value, 22, Ui.TEXT, true));
     }
 
     private void text(LinearLayout column, String value) {
-        TextView t = Ui.text(this, value, 16, Ui.TEXT_DIM, false);
-        t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 20));
+        TextView t = Ui.text(this, value, 15, Ui.TEXT_DIM, false);
+        t.setMaxLines(6);
+        t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
         column.addView(t);
     }
 
     private View row(LinearLayout column, String title, Runnable click) {
         LinearLayout r = Ui.row(this);
-        r.addView(Ui.text(this, title, 18, Ui.TEXT, true), Ui.fill());
+        r.addView(Ui.text(this, title, 17, Ui.TEXT, true), Ui.fill());
         r.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

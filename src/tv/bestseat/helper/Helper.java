@@ -105,6 +105,11 @@ abstract class Helper {
         return Collections.emptyList();
     }
 
+    /** False: the detail page shows no status block. */
+    boolean showsStatus() {
+        return true;
+    }
+
     /** Extra note below the settings on the detail page, or null. */
     String detailNote() {
         return null;

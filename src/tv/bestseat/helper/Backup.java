@@ -54,7 +54,7 @@ final class Backup {
     private static LinearLayout button(Activity a, LinearLayout panel, String title) {
         LinearLayout row = Ui.row(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(a, 52));
+        row.setMinimumHeight(Ui.dp(a, 33));
         row.addView(Ui.text(a, title, 17, Ui.TEXT, true));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

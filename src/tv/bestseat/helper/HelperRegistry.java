@@ -11,8 +11,9 @@ final class HelperRegistry {
     static final AccessibilityGuardHelper GUARD = new AccessibilityGuardHelper();
     static final SystemAppsHelper SYSTEM_APPS = new SystemAppsHelper();
     static final AutostartHelper AUTOSTART = new AutostartHelper();
+    static final HideUsbNoticeHelper HIDE_USB = new HideUsbNoticeHelper();
 
-    static final List<Helper> ALL = Arrays.asList(APP_KEYS, GUARD, AUTOSTART, REFRESH, SYSTEM_APPS);
+    static final List<Helper> ALL = Arrays.asList(APP_KEYS, GUARD, AUTOSTART, REFRESH, SYSTEM_APPS, HIDE_USB);
 
     private HelperRegistry() {
     }
