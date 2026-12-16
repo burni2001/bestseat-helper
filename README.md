@@ -12,7 +12,7 @@ A setup wizard on first start walks you through the settings that depend on your
 | **Remote keys** | Map remote keys to apps, actions or intents (short, double and long press). Learn any key with "Add a key…". On Philips TVs it also frees the Prime Video, Netflix and YouTube keys and maps the five function keys (Sources, TV, Quick Menu, Text, Settings, Assistant). |
 | **Accessibility guard** | Turns watched accessibility services back on when they drop out, e.g. after Force stop. |
 | **System apps** | Turns hidden system apps on or off (stock launcher, tracking clients, any other system app you add). |
-| **Autostart** | Starts chosen apps with the TV and keeps them running. |
+| **Autostart** | Starts chosen apps with the TV and keeps them running. After a cold start it waits until the TV is quiet and starts the apps one by one. |
 | **Refresh home screen** | Makes the launcher reload its apps, e.g. when apps on a USB drive are missing. |
 
 **Backup** saves all settings to `Download/bestseat-helper-backup.json` on the TV and restores them.

@@ -31,8 +31,11 @@ import java.util.Set;
  * Autostart: starts chosen apps with the TV and optionally keeps them running.
  *
  * Per app: switch (on = start with the TV), "Start" in the background or in front, "Keep running".
- * - With the TV: after boot (60 s delay, the TV is busy for a long time after boot) and after
- *   every wake from standby (10 s). If the app is already running, nothing happens.
+ * - With the TV: after every wake from standby (10 s) and after a cold start. After a cold start
+ *   the TV needs a lot of memory for minutes, so the apps wait until the TV has run for the chosen
+ *   time ("Wait after cold start", 3 min by default) and the system is quiet ({@link BootCalm}),
+ *   then start one by one, one app per check (30 s apart), each only while the system is quiet.
+ *   After 5 more minutes they start anyway. If the app is already running, nothing happens.
  * - Background: most apps only start through their window. The helper opens the app, waits
  *   until it is in front, then brings back the app that was in front before.
  *   Never while something is playing or live TV/HDMI is in front (the switch would interrupt
@@ -51,8 +54,9 @@ final class AutostartHelper extends Helper {
     private static final String PLAYTV = "org.droidtv.playtv";
     private static final String LAUNCHERX = "com.google.android.apps.tv.launcherx";
     private static final long TICK_MS = 30000;
-    private static final long BOOT_WINDOW_MS = 5 * 60 * 1000L;
-    private static final long BOOT_DELAY_MS = 60000;
+    private static final int[] BOOT_DELAYS_MIN = {1, 2, 3, 5, 8};
+    private static final int DEFAULT_BOOT_DELAY_MIN = 3;
+    private static final String KEY_BOOT_DELAY = "bootDelayMin";
     private static final long WAKE_DELAY_MS = 10000;
     private static final int MAX_RESTARTS = 3;
     private static final long RESTART_WINDOW_MS = 10 * 60 * 1000L;
@@ -66,6 +70,8 @@ final class AutostartHelper extends Helper {
     private final Set<String> gaveUp = Collections.synchronizedSet(new LinkedHashSet<>());
     private final Map<String, List<Long>> restarts = Collections.synchronizedMap(new HashMap<>());
     private volatile boolean foregroundPending;
+    /** Until this uptime, apps start one by one and only while the system is quiet. */
+    private volatile long calmUntil;
     private volatile boolean busy;
     private volatile String lastAction;
     private volatile String lastError;
@@ -148,6 +154,25 @@ final class AutostartHelper extends Helper {
                         kick();
                     }).after(APP + pkg));
         }
+        list.add(new Choice("Wait after cold start",
+                () -> bootDelayMin() + " min",
+                () -> "After the TV was fully off, wait this long and until the TV is quiet before starting apps.",
+                (activity, done) -> {
+                    String[] labels = new String[BOOT_DELAYS_MIN.length];
+                    int current = 0;
+                    for (int i = 0; i < labels.length; i++) {
+                        labels[i] = BOOT_DELAYS_MIN[i] + " min";
+                        if (BOOT_DELAYS_MIN[i] == bootDelayMin()) {
+                            current = i;
+                        }
+                    }
+                    OptionPicker.show(activity, "Wait after cold start",
+                            "The TV needs a lot of memory for a few minutes after it was fully off.",
+                            labels, current, i -> {
+                                Prefs.setString(Hub.app, this, KEY_BOOT_DELAY, String.valueOf(BOOT_DELAYS_MIN[i]));
+                                done.run();
+                            });
+                }));
         list.add(new Choice("Add app",
                 () -> apps().isEmpty() ? "None yet" : "",
                 () -> "Pick an app to start with the TV.",
@@ -250,6 +275,14 @@ final class AutostartHelper extends Helper {
         return Prefs.setting(Hub.app, this, WATCH + pkg, false);
     }
 
+    private int bootDelayMin() {
+        try {
+            return Integer.parseInt(Prefs.string(Hub.app, this, KEY_BOOT_DELAY));
+        } catch (NumberFormatException e) {
+            return DEFAULT_BOOT_DELAY_MIN;
+        }
+    }
+
     private List<String> enabledApps() {
         List<String> list = new ArrayList<>();
         for (String pkg : apps()) {
@@ -266,7 +299,7 @@ final class AutostartHelper extends Helper {
     void start() {
         gaveUp.clear();
         restarts.clear();
-        withTheTv(SystemClock.elapsedRealtime() < BOOT_WINDOW_MS ? BOOT_DELAY_MS : 3000);
+        withTheTv(3000);
     }
 
     @Override
@@ -292,6 +325,14 @@ final class AutostartHelper extends Helper {
         pending.clear();
         pending.addAll(enabledApps());
         foregroundPending = true;
+        calmUntil = 0;
+        if (BootCalm.coldStart()) {
+            long now = BootCalm.uptime();
+            long min = bootDelayMin() * 60000L;
+            delay = Math.max(delay, min - now);
+            calmUntil = Math.max(now, min) + BootCalm.MAX_EXTRA_MS;
+            Hub.log("Autostart: cold start (up " + now / 1000 + " s), first check in " + delay / 1000 + " s");
+        }
         Hub.handler.removeCallbacks(tick);
         Hub.handler.postDelayed(tick, delay);
     }
@@ -406,14 +447,24 @@ final class AutostartHelper extends Helper {
                 Log.i(Hub.TAG, "Autostart: " + pkg + " waits, " + (s.playing ? "something is playing" : "live TV is in front"));
                 continue;
             }
+            if (calming() && waitForQuiet(pkg)) {
+                return;
+            }
             if (restart && !allowRestart(pkg)) {
                 continue;
             }
             if (startQuietly(pkg, s)) {
                 pending.remove(pkg);
                 note((restart ? "restarted " : "started ") + ActionPicker.label(Hub.app, pkg));
+                if (calming()) {
+                    // After a cold start one app per check, so the starts don't pile up.
+                    return;
+                }
             }
             s = query(enabled);
+        }
+        if (fgPending && fgApp != null && calming() && waitForQuiet(fgApp)) {
+            return;
         }
         if (fgPending) {
             foregroundPending = false;
@@ -433,6 +484,19 @@ final class AutostartHelper extends Helper {
                 }
             }
         }
+    }
+
+    private boolean calming() {
+        return BootCalm.uptime() < calmUntil;
+    }
+
+    /** True if the TV is still busy with its cold start and pkg should wait for the next check. */
+    private boolean waitForQuiet(String pkg) {
+        String why = BootCalm.busyReason(Hub.app);
+        if (why != null) {
+            Log.i(Hub.TAG, "Autostart: " + pkg + " waits, TV still busy after cold start (" + why + ")");
+        }
+        return why != null;
     }
 
     private boolean allowRestart(String pkg) {
