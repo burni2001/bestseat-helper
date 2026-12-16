@@ -15,8 +15,9 @@ import java.util.Locale;
  * services, the launcher). Apps started on top of that made lmkd kill processes and the TV
  * sometimes restarted. So Autostart waits after a cold start until the TV has run for the chosen
  * time (uptime, not time since BOOT_COMPLETED, which can itself come late) and the system is quiet:
- * no low-memory state, free memory clearly above the kill threshold and a 1-minute load below the
- * number of CPU cores. If it stays busy, it starts anyway after {@link #MAX_EXTRA_MS}.
+ * no low-memory state, free memory clearly above the kill threshold and a load that no longer
+ * rises (1-minute load not above the 5-minute load). The absolute load is useless: on the Philips it
+ * sits at about 26 on 4 cores all the time (stuck kernel threads) while the CPU is 70 % idle. If it stays busy, it starts anyway after {@link #MAX_EXTRA_MS}.
  */
 final class BootCalm {
 
@@ -53,21 +54,24 @@ final class BootCalm {
         } catch (RuntimeException e) {
             // Then judge by load only.
         }
-        double load = loadAverage();
-        int cores = Runtime.getRuntime().availableProcessors();
-        if (load >= cores) {
-            return String.format(Locale.US, "load %.1f on %d cores", load, cores);
+        double[] load = loadAverage();
+        if (load != null && load[0] > load[1] * 1.1 + 1) {
+            return String.format(Locale.US, "load still rising (%.1f, 5 min %.1f)", load[0], load[1]);
         }
         return null;
     }
 
-    /** 1-minute load average, or -1 if /proc/loadavg can't be read. */
-    private static double loadAverage() {
+    /** 1- and 5-minute load average, or null if /proc/loadavg can't be read. */
+    private static double[] loadAverage() {
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/loadavg"))) {
             String line = r.readLine();
-            return line == null ? -1 : Double.parseDouble(line.trim().split("\\s+")[0]);
+            if (line == null) {
+                return null;
+            }
+            String[] f = line.trim().split("\\s+");
+            return new double[] {Double.parseDouble(f[0]), Double.parseDouble(f[1])};
         } catch (Exception e) {
-            return -1;
+            return null;
         }
     }
 }
